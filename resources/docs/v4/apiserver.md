@@ -11,6 +11,17 @@
     - [Available Options](#available-options)
     - [Local Mode](#local-mode)
     - [Switching From the Cloud Bot API](#switching-from-the-cloud-bot-api)
+- [WebSocket Subscriptions](#websocket-subscriptions)
+    - [Subscribing](#websocket-subscribing)
+    - [Receiving Updates](#websocket-receiving-updates)
+    - [Calling Methods](#websocket-calling-methods)
+    - [Uploading Files](#websocket-uploading-files)
+    - [Conflicts](#websocket-conflicts)
+    - [Unsubscribing](#websocket-unsubscribing)
+    - [Subscription Information](#websocket-information)
+    - [Keep-Alive and Closing](#websocket-closing)
+    - [Implementing a Client](#websocket-implementing-a-client)
+    - [Behind a Reverse Proxy](#websocket-reverse-proxy)
 - [Using the Server With LaraGram](#using-the-server-with-laragram)
     - [Configuration](#configuration)
     - [Starting the Server](#starting-the-server)
@@ -32,6 +43,8 @@
 Since the server speaks the plain Bot API over HTTP, it is not tied to LaraGram. Any Telegram bot library in any language may use it by pointing its API URL at the server instead of `https://api.telegram.org`.
 
 Running your own Bot API server gives you the same benefits as the official local server, such as uploading files up to 2000 MB, downloading files without a size limit, and receiving updates through webhooks on any IP address and port.
+
+On top of the official API, the server offers a third way of receiving updates next to long polling and webhooks: [WebSocket subscriptions](#websocket-subscriptions), which push the updates to your bot over a connection it opens and also carry its method calls.
 
 <a name="installation"></a>
 ## Installation
@@ -209,6 +222,231 @@ curl https://api.telegram.org/bot<token>/logOut
 ```
 
 After that, every request of the bot should go to your server. Likewise, to move a bot to a different server, call `logOut` on the current one first. Use the [`close`](https://core.telegram.org/bots/api#close) method instead when you only want to restart the bot on the same server.
+
+<a name="websocket-subscriptions"></a>
+## WebSocket Subscriptions
+
+Besides long polling and webhooks, the server offers a third way to receive updates: a WebSocket connection opened by the bot. While the connection is open, the server pushes every update over it the moment it arrives, and the bot may call any Bot API method over the same connection. The bot needs no public address, as with long polling, and gets its updates without any request, as with a webhook. This is a feature of the LaraGram API Server; the official server doesn't have it.
+
+The updates are the official [Update](https://core.telegram.org/bots/api#update) objects, and the methods take the same parameters and return the same results as over HTTP, so an existing library only needs a small transport to use it.
+
+<a name="websocket-subscribing"></a>
+### Subscribing
+
+Open a WebSocket connection to the `subscribeWebsocket` method of your bot, using the `ws://` scheme, or `wss://` behind a [TLS proxy](#websocket-reverse-proxy):
+
+```
+ws://127.0.0.1:8081/bot<token>/subscribeWebsocket
+```
+
+Bots on Telegram's test environment add `/test` after the token, as for HTTP requests. The connection accepts the following optional query parameters:
+
+<div class="overflow-auto">
+
+| Parameter | Description |
+| --- | --- |
+| `allowed_updates` | A JSON-serialized list of the update types to receive, as for `setWebhook` and `getUpdates`. |
+| `drop_pending_updates` | `true` to drop the updates waiting to be delivered. |
+
+</div>
+
+When the subscription can't start, the server answers the handshake with an ordinary HTTP error, whose body is the usual JSON error object: `401` for an invalid token, `409` while a webhook is set, and `429` with a `Retry-After` header when there are too many attempts. A request to `subscribeWebsocket` that isn't a WebSocket handshake is answered with `400 Bad Request: subscribeWebsocket requires a WebSocket connection`.
+
+<a name="websocket-receiving-updates"></a>
+### Receiving Updates
+
+Every message the server sends is a JSON text message with a `type` and a `data` field. Updates have the `update` type, and their `data` is the update itself:
+
+```json
+{"type": "update", "data": {"update_id": 123456789, "message": {...}}}
+```
+
+The updates waiting to be delivered are sent first, in order, followed by new updates as they arrive. The bot doesn't have to confirm them: after sending updates, the server sends a WebSocket ping, and the pong that every WebSocket client answers with on its own confirms everything sent before it, as the next `getUpdates` call confirms the previous updates. Updates that were sent but not confirmed when the connection dropped are sent again to the next subscription, so an update may occasionally arrive twice; compare `update_id`s if that matters to your bot.
+
+<a name="websocket-calling-methods"></a>
+### Calling Methods
+
+To call a method over the connection, send a text message with the method's name, its parameters in a `body` object, and an `id` of your choice:
+
+```json
+{"id": "a1", "method": "sendMessage", "body": {"chat_id": 123456789, "text": "Hello!"}}
+```
+
+The `body` holds exactly what the JSON body of an HTTP request would. The response comes back as a `response` message with the same `id`; its `data` holds the `result` of the method, or the fields of the usual error object:
+
+```json
+{"type": "response", "data": {"id": "a1", "result": {"message_id": 42, ...}}}
+{"type": "response", "data": {"id": "a2", "error_code": 400, "description": "Bad Request: chat not found"}}
+```
+
+Requests are executed concurrently, so responses may arrive in any order; match them by their `id`. A request without an `id` is executed without a response. A message that isn't valid JSON is ignored, and a request without a `method` gets a `400` error. At most 1,000 requests may be in progress on a connection at the same time. Every method may be called over the connection, except `getUpdates` and `setWebhook`, which conflict with the subscription.
+
+Of course, the bot may keep calling methods over HTTP instead; the subscription only changes how the updates arrive.
+
+<a name="websocket-uploading-files"></a>
+### Uploading Files
+
+As over HTTP, a request may pass a `file_id`, or an HTTP URL for Telegram to download, in its `body`. To upload files, send the request as a single binary message made of a 4-byte big-endian header length, a JSON header, and the contents of the files, one after another:
+
+```
+uint32 (big-endian) header length | header (JSON) | contents of file 1 | contents of file 2 | …
+```
+
+The header is the request, with a `files` list describing the contents that follow, in order:
+
+```json
+{
+    "id": "u1",
+    "method": "sendDocument",
+    "body": {"chat_id": 123456789, "document": "attach://report", "caption": "Monthly report"},
+    "files": [
+        {"name": "report", "filename": "report.pdf", "size": 48213}
+    ]
+}
+```
+
+The `body` refers to each file with `attach://<name>`, as a `multipart/form-data` request does, so `sendMediaGroup`, thumbnails, and every other place accepting `attach://` work the same way. Each entry of `files` holds the `name` used in `attach://`, the `filename`, the `size` in bytes, and, optionally, a `mime_type`; the MIME type is otherwise guessed from the file name. Up to 50 files may be sent in one request. The files are written to disk as they arrive, or sent to Telegram as they arrive when the server runs [without file storage](#running-without-file-storage), so large uploads are never held in memory.
+
+Files are downloaded over HTTP as usual: call `getFile`, over the connection or over HTTP, and download the file from its `/file/bot<token>/<file_path>` URL.
+
+<a name="websocket-conflicts"></a>
+### Conflicts
+
+A subscription, a webhook, and `getUpdates` are three ways of receiving the same updates, so only one of them may be in use at a time:
+
+<div class="overflow-auto">
+
+| Request | While a webhook is set | While a subscription is open |
+| --- | --- | --- |
+| `subscribeWebsocket` | `409 Conflict: can't use subscribeWebsocket method while webhook is active; use deleteWebhook to delete the webhook first` | The new subscription replaces the open one, which is closed with code `4409`. |
+| `setWebhook` | Allowed. | `409 Conflict: can't use setWebhook method while a subscription is active; use unsubscribeWebsocket first` |
+| `getUpdates` | `409`, as always. | `409 Conflict: can't use getUpdates method while a subscription is active; use unsubscribeWebsocket first` |
+
+</div>
+
+A `getUpdates` request waiting for updates when the bot subscribes is answered with `409 Conflict: terminated by subscription`. A subscription isn't stored: it lasts as long as its connection, and the updates that arrive while no subscription is open wait in the queue for the next one.
+
+<a name="websocket-unsubscribing"></a>
+### Unsubscribing
+
+A subscription ends when its connection is closed, by either side, or when the `unsubscribeWebsocket` method is called. The method may be called over the subscription itself, or over HTTP, which lets another process free the bot for a webhook or `getUpdates`, as `deleteWebhook` does for a webhook:
+
+```shell
+curl http://127.0.0.1:8081/bot<token>/unsubscribeWebsocket
+```
+
+It accepts the optional `drop_pending_updates` parameter and returns `true`, with the description `Subscription was closed`, or `Subscription is not active` when there was no subscription. The requests still running on the connection are answered first, then the connection is closed with code `1000`.
+
+<a name="websocket-information"></a>
+### Subscription Information
+
+The `getWebsocketInfo` method, the counterpart of `getWebhookInfo`, may be called over HTTP or over the subscription. It returns a `WebsocketInfo` object:
+
+<div class="overflow-auto">
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `is_active` | Boolean | `true` while a subscription is open. |
+| `pending_update_count` | Integer | The number of updates waiting to be delivered. |
+| `ip_address` | String | *Optional*. The IP address the open subscription connected from. |
+| `start_date` | Integer | *Optional*. The Unix time the open subscription started. |
+| `allowed_updates` | Array of String | *Optional*. The update types the subscription receives, when not the default ones. |
+| `active_request_count` | Integer | *Optional*. The number of requests of the open subscription being executed. |
+| `last_close_date` | Integer | *Optional*. The Unix time the last subscription ended. |
+| `last_close_code` | Integer | *Optional*. The [close code](#websocket-closing) the last subscription ended with. |
+| `last_close_reason` | String | *Optional*. The reason the last subscription ended. |
+
+</div>
+
+While a subscription is open, `getWebhookInfo` returns an empty `url`, as when `getUpdates` is used.
+
+<a name="websocket-closing"></a>
+### Keep-Alive and Closing
+
+The server pings the client every 30 seconds while the connection is idle, and closes a connection that hasn't answered anything for 75 seconds. When the server ends a subscription because of an error, it first sends the error in an `error` message, then closes the connection with the code `4000` plus the error code:
+
+```json
+{"type": "error", "data": {"error_code": 409, "description": "Conflict: terminated by other subscription"}}
+```
+
+<div class="overflow-auto">
+
+| Code | Meaning | What the client should do |
+| --- | --- | --- |
+| `1000` | `unsubscribeWebsocket`, `close`, or `logOut` was called. | Stop. |
+| `4409` | A newer subscription replaced this one. | Stop: another instance of the bot is running. |
+| `4401`, `4400` | The token is no longer valid, or the bot logged out. | Stop. |
+| `4429` | Too many requests; the `error` message holds the delay. | Reconnect after the delay. |
+| `4500` | The server is restarting. | Reconnect. |
+| `1001` | The client didn't answer pings. | Reconnect. |
+| `1002`, `1007`, `1009` | The client broke the protocol, sent text that isn't UTF-8, or sent a text message larger than 1 MB. | Fix the client. |
+
+</div>
+
+When the connection drops without a close code, reconnect with a growing delay, for example 1, 2, 4… up to 30 seconds.
+
+<a name="websocket-implementing-a-client"></a>
+### Implementing a Client
+
+Any WebSocket library following [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455) may be used; the server uses no subprotocol and no extension. A client comes down to the following steps:
+
+```
+connect to ws://server/bot<token>/subscribeWebsocket
+    on an HTTP error: stop on 401 and 409, otherwise wait and retry
+
+for each text message:
+    message = parse JSON
+    if message.type == "update":    handle(message.data)    // the library's update handler
+    if message.type == "response":  resolve the request with the id message.data.id
+
+to call a method:
+    send {"id": <a new unique id>, "method": <name>, "body": <parameters>}
+    wait for the response with that id
+
+when the connection closes:
+    stop on 1000, 4400, 4401, and 4409; otherwise reconnect with a growing delay
+```
+
+For example, using the WebSocket client built into browsers and Node.js:
+
+```js
+const socket = new WebSocket('ws://127.0.0.1:8081/bot<token>/subscribeWebsocket');
+const pending = new Map();
+
+function call(method, body) {
+    const id = crypto.randomUUID();
+
+    socket.send(JSON.stringify({id, method, body}));
+
+    return new Promise((resolve) => pending.set(id, resolve));
+}
+
+socket.onmessage = async (event) => {
+    const {type, data} = JSON.parse(event.data);
+
+    if (type === 'update' && data.message?.text) {
+        await call('sendMessage', {chat_id: data.message.chat.id, text: 'You said: ' + data.message.text});
+    } else if (type === 'response') {
+        pending.get(data.id)?.(data);
+        pending.delete(data.id);
+    }
+};
+```
+
+<a name="websocket-reverse-proxy"></a>
+### Behind a Reverse Proxy
+
+When the server sits behind a reverse proxy, such as Nginx terminating TLS, the proxy has to pass the WebSocket handshake through and keep idle connections open longer than the ping interval of 30 seconds:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 120s;
+}
+```
 
 <a name="using-the-server-with-laragram"></a>
 ## Using the Server With LaraGram
