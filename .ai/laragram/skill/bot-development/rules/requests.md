@@ -53,6 +53,22 @@ $request->editMessageText(
 $request->answerCallbackQuery(callback_query()->id, text: 'Saved');
 ```
 
+Send methods take `chat_id` first, then the content (`text`, `photo`, ...), then optional parameters: `sendMessage(chat()->id, 'Hi')`, `sendPhoto(chat()->id, $fileId, 'Caption')`. Since Bot API 10.4 `chat_id` and the content are `= null` in their signatures, because an ephemeral reply to a button press omits `chat_id`. Telegram still requires both for an ordinary message, so always pass them.
+
+To answer a button press with a message only the user who pressed it sees, omit `chat_id` and pass the callback query:
+
+```php
+use LaraGram\Laraquest\Updates\EphemeralMessageParameters;
+
+$request->sendMessage(
+    text: 'Only you can see this.',
+    ephemeral_message_parameters: EphemeralMessageParameters::init(callback_query_id: callback_query()->id),
+);
+$request->answerCallbackQuery(callback_query()->id);
+```
+
+Add `replace_callback_query_message: true` to show it in place of the button's message. Change or remove an ephemeral message with `editEphemeralMessageText` / `Media` / `Caption` / `ReplyMarkup` and `deleteEphemeralMessage`, not the regular `editMessage*` methods.
+
 `$request->call('methodName', [...])` calls a method by name. Use `search-docs` with `packages: ['laraxgram/laraquest']` to look up a method's parameters and return type instead of guessing.
 
 ## Responses and Errors

@@ -28,7 +28,7 @@ Check `listens/bot.php`, existing controllers in `app/Controllers`, templates in
 | Concern | Read |
 | --- | --- |
 | Listen files, verbs, patterns, parameters, names, groups, scopes, overlap, model binding, fallback, rate limiting | [`rules/listening.md`](rules/listening.md) |
-| Reading updates, replying, request helpers, connections, anti-flood, file downloads, callback queries | [`rules/requests.md`](rules/requests.md) |
+| Reading updates, replying, ephemeral replies, request helpers, connections, anti-flood, file downloads, callback queries | [`rules/requests.md`](rules/requests.md) |
 | Messaging or changing many chats at once: `Broadcast` facade, audiences, filters, membership, tags, broadcast templates, scheduling, progress, editing sent broadcasts | [`rules/broadcasting.md`](rules/broadcasting.md) |
 | Inline / reply keyboards and the `Keyboard` / `Make` builder | [`rules/keyboards.md`](rules/keyboards.md) |
 | Temple8 templates (`*.t8.php`), directives, rich messages (`@rich`), components, layouts, Telegram pagination | [`rules/templates.md`](rules/templates.md) |
