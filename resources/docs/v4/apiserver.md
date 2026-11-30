@@ -547,11 +547,12 @@ working-directory/
 ├── webhooks_db.json
 ├── storage_gc.json
 └── 123456789:AAE.../
-    ├── chat_info_db
-    ├── options
-    ├── tqueue
-    └── ...
+    ├── bot.binlog
+    ├── tqueue.binlog
+    └── bot.lock
 ```
+
+The `bot.binlog` file holds the bot's MTProto session, its settings, and the users and chats it knows, and `tqueue.binlog` holds the updates that have not been delivered yet. Both are append-only logs that are compacted as they grow, so a bot keeps the same few files however many chats it has. Downloaded files are stored next to them, in directories named after their type. Bot directories created by earlier versions of the server are converted to this layout the first time the bot starts.
 
 A bot's directory is deleted when the bot logs out, either through the `logOut` method or because Telegram rejected its token. Therefore, the working directory should be persistent and writable by the user running the server, and it should never be shared between two running servers.
 
