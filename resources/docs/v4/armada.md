@@ -36,7 +36,7 @@ LaraGram Armada is a command-line interface for working with LaraGram's Docker e
 
 Armada is built around a `compose.yaml` file stored in the root of your project and an `armada` script installed in `vendor/bin`. It supports macOS, Linux, and Windows through [WSL2](https://docs.microsoft.com/en-us/windows/wsl/about), and PHP 8.3, 8.4, and 8.5.
 
-Armada is derived from [Laravel Sail](https://github.com/laravel/sail), and adds what a Telegram application needs: the official and LaraGram Bot API servers, long polling and webhook delivery, and the MTProto, Luna, Surge, Sentinel, and Watchdog processes. It can also generate the [Docker files for deploying](#production) your application.
+Armada is derived from [Laravel Sail](https://github.com/laravel/sail), and adds what a Telegram application needs: the official and LaraGram Bot API servers, long polling, webhook and WebSocket delivery, and the MTProto, Luna, Surge, Sentinel, and Watchdog processes. It can also generate the [Docker files for deploying](#production) your application.
 
 <a name="installation"></a>
 ## Installation and Setup
@@ -74,7 +74,7 @@ php laragram armada:install \
 | `--with` | `mysql`, `pgsql`, `mariadb`, `mongodb`, `redis`, `valkey`, `memcached`, `docker-proxy`, or `none` |
 | `--bot-api` | `cloud`, `official`, or `laragram` |
 | `--server` | `serve` or `surge`. Defaults to `surge` when Surge is installed. |
-| `--updates` | `polling` or `webhook` |
+| `--updates` | `polling`, `webhook`, or `websocket` (with the LaraGram API Server) |
 | `--processes` | A comma-separated list of [processes](#background-processes), or `none` |
 | `--php` | `8.3`, `8.4`, `8.5`, or `8.6` |
 | `--devcontainer` | Also create a [devcontainer](#using-devcontainers) configuration |
@@ -268,6 +268,9 @@ The `ARMADA_UPDATES` variable in your `.env` file controls how the bot receives 
 
 - `polling` runs the bot with long polling next to the server. It needs no public URL, so it is the default when using the cloud Bot API.
 - `webhook` expects Telegram to call your application.
+- `websocket` receives the updates over a WebSocket subscription of the [LaraGram API Server](/v4/apiserver#websocket-subscriptions), the lightest of the three. It needs no public URL, and requires `--bot-api=laragram`.
+
+Armada writes the same choice to the [`API_MODE`](/v4/installation#choosing-how-updates-arrive) variable, so your application sends its Bot API calls the matching way: over the WebSocket in `websocket` mode, and over HTTP otherwise.
 
 A [local Bot API server](#telegram-bot-api-servers) can reach your application inside the Docker network, so webhooks work without a tunnel or a public URL. In this case Armada sets `BOT_URL=http://laragram.test`, and you only need to register the webhook once:
 
@@ -499,6 +502,7 @@ Each role runs in its own container from the same image, selected by the `ARMADA
 | `sentinel-queue` | `sentinel:queue` |
 | `schedule` | `schedule:work` |
 | `poller` | `poll` |
+| `websocket` | `websocket` |
 | `mtproto` | `client:start --all` |
 | `ssr` | `luna:start-ssr` |
 | `sentinel-check` | `sentinel:check` |

@@ -533,6 +533,28 @@ You may forward polled updates to any running server yourself, for example one s
 php laragram poll --forward=http://127.0.0.1:8000
 ```
 
+<a name="websocket"></a>
+## WebSocket
+
+With the [LaraGram API Server](/v4/apiserver), Surge may receive bot updates and send your bot's calls over a [WebSocket subscription](/v4/installation#websocket), the lightest way for a bot to talk to Telegram. Set `API_MODE=websocket` in your `.env` file, or start the server with the `--websocket` option (or `--ws`):
+
+```shell
+php laragram surge:start --websocket
+```
+
+On Swoole, Surge runs a `bot-websocket` [background process](#background-processes) that holds the subscription of every bot connection: the `default` connection, or every connection with a token when the default is `auto`.
+
+- **Updates** are handed to the task workers exactly like webhook updates, without any HTTP request in between, and each is handled in a fresh sandbox. Several updates are handled in parallel, one per task worker.
+- **Method calls** made by any process of your application on that machine (workers, task workers, queue workers, and commands) go over the subscription. They reach the `bot-websocket` process through a local socket that only the user running Surge can open. A process that makes calls keeps its connection to that socket open between calls.
+- **When the subscription is down**, for example while it reconnects, a call that was not sent yet goes over HTTP, so your bot keeps answering. A call already sent when the connection broke returns a network error rather than being sent twice.
+
+When the Bot API server has no WebSocket subscriptions, the token is invalid, or the bot has a webhook, Surge stops with the error, as the [`websocket` command](/v4/installation#websocket-failures) does. When another subscription of the bot takes over, the `bot-websocket` process stops receiving updates and logs why.
+
+On RoadRunner and FrankenPHP, and on Swoole without task workers, the background process runs the [`websocket`](/v4/installation#running-the-websocket-subscription) command instead, which handles the updates in that process, one after another.
+
+> [!NOTE]
+> Run a single copy of the application per bot in WebSocket mode: a bot has one subscription at a time, and the newest takes over from the others.
+
 <a name="background-processes"></a>
 ## Background Processes
 

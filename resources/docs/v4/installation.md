@@ -203,6 +203,83 @@ Telegram does not deliver updates through `getUpdates` while a webhook is set, s
 > [!NOTE]
 > When [Surge](/v4/surge#long-polling) serves your application, start it with `php laragram surge:start --polling` instead: the updates are handed to Surge's workers.
 
+<a name="websocket"></a>
+### WebSocket
+
+With the [LaraGram API Server](/v4/apiserver), your bot may talk to Telegram over a single [WebSocket connection](/v4/apiserver#websocket-subscriptions) instead. The server pushes every update the moment it arrives, without an HTTP request per update, and the calls your bot makes travel over the same connection. Updates arrive as quickly as with a webhook, the bot uses less CPU than with a webhook or long polling, and, as with long polling, no public URL is needed. Your listeners don't change: each update reaches your application exactly as a webhook update does.
+
+<a name="choosing-how-updates-arrive"></a>
+#### Choosing How Updates Arrive
+
+The `API_MODE` environment variable decides how every bot connection of your application talks to the Bot API server:
+
+<div class="overflow-auto">
+
+| `API_MODE` | Updates arrive | Method calls go |
+| --- | --- | --- |
+| `webhook` (default) | As HTTP requests from the Bot API server | Over HTTP |
+| `polling` | Through `getUpdates` | Over HTTP |
+| `websocket` | Over a WebSocket subscription | Over the same WebSocket |
+
+</div>
+
+```ini
+API_MODE=websocket
+```
+
+The `serve`, `dev`, and [`surge:start`](/v4/surge#websocket) commands follow `API_MODE`. You may also pick the WebSocket for a single run with the `--websocket` option (or `--ws`), as `--polling` picks long polling:
+
+```shell
+php laragram serve --websocket
+```
+
+<a name="running-the-websocket-subscription"></a>
+#### Running the Subscription
+
+`serve` runs the subscription next to the development server. You may also run it on its own:
+
+```shell
+php laragram websocket
+```
+
+The command subscribes the `default` connection, or every connection with a token when the default is `auto`, each in a process of its own. Pick connections with `--connection` (or `-c`):
+
+```shell
+php laragram websocket -c shop -c support
+```
+
+The command handles the updates in its own process, one after another, each in a fresh copy of your application, so one update never sees the state another left behind. The calls an update makes go over the subscription, and the command sets the `LARAGRAM_BOT_CONNECTION` server variable of every update, so [several bots](/v4/requests#receiving-updates-from-multiple-bots) work as they do with webhooks. Stop it with `Ctrl+C`: the update being handled finishes first.
+
+| Option | Description |
+| --- | --- |
+| `--connection` (`-c`) | The connections to subscribe; repeatable. |
+| `--drop-pending` | Skip the updates that arrived while the bot was offline. |
+| `--delete-webhook` | Delete the webhook of a connection that has one, instead of refusing to start. |
+
+> [!NOTE]
+> The command handles one update at a time. For production, serve your application with [Surge](/v4/surge#websocket): the subscription then runs inside Surge, and Surge's workers handle the updates in parallel.
+
+<a name="websocket-delivery"></a>
+#### Delivery and Reconnecting
+
+An update is confirmed to the server once your application has received it, as `getUpdates` confirms the updates it fetched. When the connection is lost, for example because the Bot API server restarts, it is opened again on its own, after a short and growing delay, and the updates that were not confirmed are delivered again. An update delivered twice is skipped. Nothing has to be done for keep-alive: the server pings the connection every 30 seconds, and the client answers by itself.
+
+<a name="websocket-failures"></a>
+#### When the Subscription Can't Start
+
+The subscription stops with an error, rather than retrying, when retrying can't help:
+
+<div class="overflow-auto">
+
+| Error | What to do |
+| --- | --- |
+| The Bot API server does not support WebSocket subscriptions. | `api.telegram.org` and the official `telegram-bot-api` server don't have them. Use the [LaraGram API Server](/v4/apiserver), or set `API_MODE` to `webhook` or `polling`. |
+| The connection has a webhook. | A bot receives its updates one way at a time. Run `php laragram webhook:delete -c <connection>`, or start with `--delete-webhook`. |
+| Another WebSocket subscription of this bot took over. | Only one subscription per bot is open at a time, and the newest wins. Make sure only one copy of your application receives the bot's updates. |
+| The token is invalid. | Check `BOT_TOKEN`. |
+
+</div>
+
 <a name="databases-and-migrations"></a>
 ### Databases and Migrations
 

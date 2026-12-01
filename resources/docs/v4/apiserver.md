@@ -228,7 +228,7 @@ After that, every request of the bot should go to your server. Likewise, to move
 
 Besides long polling and webhooks, the server offers a third way to receive updates: a WebSocket connection opened by the bot. While the connection is open, the server pushes every update over it the moment it arrives, and the bot may call any Bot API method over the same connection. The bot needs no public address, as with long polling, and gets its updates without any request, as with a webhook. This is a feature of the LaraGram API Server; the official server doesn't have it.
 
-The updates are the official [Update](https://core.telegram.org/bots/api#update) objects, and the methods take the same parameters and return the same results as over HTTP, so an existing library only needs a small transport to use it.
+The updates are the official [Update](https://core.telegram.org/bots/api#update) objects, and the methods take the same parameters and return the same results as over HTTP, so an existing library only needs a small transport to use it. LaraGram applications use it with a single setting, `API_MODE=websocket`; see [receiving updates over WebSocket](/v4/installation#websocket).
 
 <a name="websocket-subscribing"></a>
 ### Subscribing
