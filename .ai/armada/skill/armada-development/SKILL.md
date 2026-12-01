@@ -48,7 +48,7 @@ Apply changes with `armada up -d`.
 | Variable | Values |
 | --- | --- |
 | `ARMADA_SERVER` | `serve` or `surge` (`--watch` is added when `node_modules/chokidar` exists) |
-| `ARMADA_UPDATES` | `polling` adds `--polling` to the server; `webhook` waits for deliveries |
+| `ARMADA_UPDATES` | `polling` adds `--polling` to the server; `webhook` waits for deliveries; `websocket` (LaraGram API Server only) adds `--websocket`, and in production without Surge adds a `websocket` role. Armada also writes it to `API_MODE` |
 | `ARMADA_PROCESSES` | Comma-separated: `queue`, `schedule`, `watchdog`, `mtproto`, `ssr`, `sentinel-queue`, `sentinel-check`, `vite` |
 | `BOT_API_VERBOSITY` | Bot API log level; use `2` or higher when debugging logins |
 
@@ -89,6 +89,7 @@ php laragram armada:production
 | --- | --- |
 | `Armada is not running` | Run `armada up -d`, then `armada ps` |
 | Bot silent on polling | `webhook:info`; a webhook blocks polling, so remove it with the user's approval |
+| Bot silent on WebSocket | `--bot-api` must be `laragram`; a webhook blocks the subscription (`webhook:info`); `getWebsocketInfo` shows whether a subscription is active and why the last one closed |
 | Bot API requests fail with 401 or login errors | The bot is still logged in to the cloud (`armada bot-api logout`), or `API_ID` / `API_HASH` are wrong; check `armada bot-api logs` |
 | `bot-api` exits at start | `API_ID` or `API_HASH` is missing from `.env` |
 | Webhook set but no updates | `BOT_URL` must be reachable from `bot-api`; check `webhook:info` |

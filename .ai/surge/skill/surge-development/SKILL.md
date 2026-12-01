@@ -94,6 +94,12 @@ Processes are supervised (restarted when they exit, at most once every 5 seconds
 
 `surge:start --polling` (or `SURGE_POLLING=true`) runs the `bot-poller` background process: it calls `getUpdates` for every connection and POSTs each update to the Surge server, so updates go through workers, task workers, and sandboxes exactly like webhook updates, on every Surge server. Several bots need `bot.default` set to `auto` and an `APP_KEY` (forwarded updates name their connection in a signed header). Tune with `surge.polling_concurrency`. Never set a webhook and poll the same bot.
 
+## WebSocket
+
+With the LaraGram API Server, `API_MODE=websocket` (or `surge:start --websocket` / `--ws`) makes Surge receive updates and send calls over a WebSocket subscription. On Swoole the `bot-websocket` background process holds the subscription of the `default` connection (every connection with a token when it is `auto`) and hands each update to the task workers exactly like a webhook update, without HTTP. Every process of the app on that machine (workers, task workers, queue workers, commands) sends its Bot API calls over the subscription through a local Unix socket in the temporary directory (`laragram-ws-<hash>.sock`, mode 0600) that it keeps open between calls; a call that can't be sent goes over HTTP. Without task workers, and on RoadRunner and FrankenPHP, the process runs `php laragram websocket` instead (one update at a time). A missing WebSocket support, an invalid token, or a webhook stops the server with the error; when another subscription of the bot takes over, the process stays idle and logs it. One subscription per bot: run one copy of the app per bot in this mode.
+
+In production (`APP_ENV=production`) the `surge:start` parent reads the server's output every 10 ms while there is output and every 100 ms when idle; elsewhere every 10 ms. `surge.usleep_between_writing_server_output` sets a fixed interval.
+
 ## Fast Paths
 
 `Surge::route('GET', '/health', fn (Request $request) => response('ok'))` and `Surge::listen('COMMAND', 'ping', fn (Request $request) => new Response)` bypass the kernel, middleware, and sessions. Use them only for trivial, stateless endpoints.
