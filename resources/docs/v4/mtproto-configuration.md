@@ -250,10 +250,10 @@ The [log channel](/v4/logging) used for MTProto output. Because handlers run ins
 ## API Layer
 
 ```php
-'layer' => 228,
+'layer' => env('CLIENT_LAYER'),
 ```
 
-The Telegram API layer version. It **must** match the compiled TL schema and generated types shipped with the package. Do not raise this by hand — the deserializer would receive constructors it cannot parse. It is managed for you by the package.
+The Telegram API layer version. Leave it `null` (recommended) to use the layer the generated classes were compiled from, which is the `// LAYER N` marker of the schema (currently layer 237). Only set it together with a schema compiled for that layer: the server would otherwise send constructors the deserializer cannot parse.
 
 <a name="running-in-production"></a>
 ## Running in Production

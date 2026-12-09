@@ -44,7 +44,7 @@ These are interactive and act on real accounts. Tell the user which command to r
 | `rate_limit` | Keep enabled (`global` and `per_peer` token buckets). |
 | `pacing` | Enable for long-lived userbots to add human-like random delays. |
 | `pool.max_connections` | Keep small; many sockets are a signal. |
-| `layer` | Managed by the package; never change it by hand. |
+| `layer` | Leave null: the client uses the compiled schema's layer (237). Never set it by hand. |
 
 ## Stores
 

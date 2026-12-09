@@ -145,6 +145,7 @@ $request->demoteChatMember(peer: '@group', user: '@moderator');
 ```php
 $request->addChatMembers(peer: '@group', users: ['@alice', '@bob']);
 $request->joinChat(peer: '@laragram');
+$request->joinChat(peer: '@news', forNews: true);              // Channel shown only in the newsfeed
 $request->leaveChat(peer: '@laragram');
 $request->deleteChat(peer: '@oldgroup');                       // Basic groups, supergroups and channels
 
@@ -178,6 +179,10 @@ Archive and mute chats, or get the public link of a supergroup or channel messag
 ```php
 $request->archiveChats(peers: ['@news', '@offtopic']);
 $request->unarchiveChats(peers: '@news');
+
+$request->setChannelNewsOnly(channel: '@news');               // Hide from the chat list, keep in the newsfeed
+$request->setChannelNewsOnly(channel: '@news', newsOnly: false);
+$request->reportNotSpam(peer: '@friend');                      // Clear the chat's spam mark
 
 $request->muteChat(peer: '@noisy');                       // forever
 $request->muteChat(peer: '@noisy', until: now()->addHours(8)->timestamp);

@@ -38,7 +38,7 @@ $request->setChatDescription(peer: '@group', about: 'A fresh description.');
 $request->setChatPhoto(peer: '@group', path: storage_path('app/group.jpg'));
 ```
 
-Also available: `addChatMembers`, `joinChat`, `leaveChat`, `deleteChat`, `blockUser` / `unblockUser`, `setChatPermissions(peer:, restrictions: [...])` (default member restrictions, same names as `restrictChatMember`), `setSlowMode(peer:, seconds:)`, `setChatProtectedContent(peer:)`, `transferChatOwnership(peer:, user:, password:)` (2FA password), `archiveChats` / `unarchiveChats`, `muteChat(peer:, until:)` / `unmuteChat`, and `getMessageLink(peer:, msgId:)` for supergroups and channels.
+Also available: `addChatMembers`, `joinChat` (`forNews: true` joins a channel shown only in the newsfeed), `leaveChat`, `deleteChat`, `blockUser` / `unblockUser`, `setChatPermissions(peer:, restrictions: [...])` (default member restrictions, same names as `restrictChatMember`), `setSlowMode(peer:, seconds:)`, `setChatProtectedContent(peer:)`, `transferChatOwnership(peer:, user:, password:)` (2FA password), `archiveChats` / `unarchiveChats`, `muteChat(peer:, until:)` / `unmuteChat`, and `getMessageLink(peer:, msgId:)` for supergroups and channels.
 
 ## Invite Links, Pins and Forum Topics
 
@@ -135,6 +135,13 @@ $public = $request->getWidgetPublicData(peer: $chatId, msgId: 120);     // wait 
 - `withdrawRevenueToWallet(peer:, password:, amount: null, ton: false)` withdraws Stars (or TON) revenue to the connected wallet (2FA password).
 - `setBotSettings(settings: [...], bot: null)` changes BotFather settings by Bot API names (`supports_inline_queries`, `inline_query_placeholder`, `can_join_groups`, `has_topic_sidebar`, `callback_query_mode` = default|auto|inline, ...) or raw `bots.setBotSettings` flags. `inviteUsersToBot(bot:, users:)` invites 1-10 users to a bot you own; each gets a `messageActionBotInvite`.
 - `setAiComposeStyle(peer:, style: [...] | null)` sets or clears a chat's default AI compose style; `getTranscriptionModels(version: 0)` lists on-device speech recognition models.
+
+## Newsfeed, Profile Widgets and Staking (layers 235-237)
+
+- Newsfeed (user sessions; may need Premium): `getFeed(folderId: 0, limit: 50, params: ['offset_position' => ..., 'offset_to_max_read' => true])` returns `feed.feedMessages` with `max_position` / `min_position` / `read_max_position` (`feedPosition` arrays); `readFeed(position:, folderId: 0)`. For You recommendations: `getForYouFeed(query:, limit:, refresh:)`, `getFeedInterests()` / `setFeedInterests(categoryIds: [...])`, `rateFeedPost(peer:, msgId:, interesting:)`, `setForYouTranslation(translateTo:, doNotTranslate: [...])`, `translateFeedPosts(posts: [[peer, msgId], 'text'], toLang:)`. Also `getFeedSettings()`, `hideFeedChannel(channel:, hidden:)`, `getHiddenFeedChannels()`. `setChannelNewsOnly(channel:, newsOnly:)` hides a joined channel from the chat list so it shows only in the feed. Never mass-rate, mass-join or mass-hide channels; these feed recommendations and look automated.
+- Bot profile widgets: the bot updates data with `editProfileWidget(publicData:, cacheTime:)` and `editProfileWidgetChatData(user:, chatData:)`; its queries arrive in `Client::onWidgetQuery` as `updateBotProfileWidgetQuery` (no chat, no `widget_id`) and are answered with `answerWidgetQuery`. User sessions: `widgetHtml($fullUser)` reads it from `getFullChat(peer: '@bot')`, `queryProfileWidget(bot:, data:)` (only after starting the bot), `getProfileWidgetPublicData(bot:, hash:)`. Listen with `Client::onBotProfileWidget`; `Client::onWidgetData` also reports per-user profile widget data.
+- TON staking: `getWalletStaking()` (apr, staked, available, pending_ton in nanotons), `stakeTon(amount: null)` / `unstakeTon(amount: null)` (null = everything). They return a `walletStakingPrepared` transaction for the user to sign; never sign or send it without explicit user intent.
+- `reportNotSpam(peer:)` clears a chat's spam mark (`dialog.spam`, `peerSettings.spam`). Other listeners: `Client::onReadFeed`, `Client::onFeedSettings`, `Client::onSimBindState`. The `account.*SimBind*` methods bind the account to a phone SIM; never call them.
 
 ## Bot Controls and Business Messages
 

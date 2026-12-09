@@ -12,9 +12,11 @@
 - [Bot Controls](#bot-controls)
 - [Using Other Bots](#using-other-bots)
 - [Wallet & TON Connect](#wallet-ton-connect)
+- [Newsfeed](#newsfeed)
 - [Widgets](#widgets)
     - [Answering Widget Queries](#widget-queries)
     - [Reading & Querying Widgets](#reading-widgets)
+    - [Profile Widgets](#profile-widgets)
 - [Share Themes](#share-themes)
 - [Password-Protected Methods](#password-protected-methods)
 - [Business Messages](#business-messages)
@@ -309,7 +311,45 @@ foreach ($request->getTonConnectSessions() as $session) {
 $balance = $request->toncenter('getAddressBalance', query: ['address' => $wallet['address']]);
 ```
 
+The wallet can stake TON. `stakeTon()` and `unstakeTon()` do not move funds themselves: they return a `walletStakingPrepared` transaction (`destination`, `value`, `body`) that the user signs and sends from their wallet. Leave `amount` out to stake the whole balance or withdraw everything; withdrawn funds arrive after the current staking round closes:
+
+```php
+$staking = $request->getWalletStaking(); // apr (0.114 = 11.4% a year), staked, available, pending_ton, round_closes_at
+
+$deposit    = $request->stakeTon(amount: 10_000_000_000);
+$withdrawal = $request->unstakeTon();
+```
+
 Listen for wallet changes with `Client::onWalletState()`, `onWalletTransaction()`, `onTonConnectSession()` and `onTonConnectDisconnect()`. Every other `wallet.*` method (backups, secret phrase export, TON Connect requests) is on the [namespaced API](/v4/mtproto-requests#the-namespaced-api), for example `$request->wallet->getGaslessInfo()`.
+
+<a name="newsfeed"></a>
+## Newsfeed
+
+User sessions can read the newsfeed: posts from every joined channel, or from the channels of one chat folder, in a single timeline. Telegram may require Premium for it. Each page returns its `max_position`, `min_position` and `read_max_position`; pass one back to continue from there or to mark the feed as read:
+
+```php
+$page = $request->getFeed(limit: 50);                        // every joined channel
+$page = $request->getFeed(folderId: 3, params: ['offset_to_max_read' => true]);
+$older = $request->getFeed(params: ['offset_position' => $page['min_position']]);
+
+$request->readFeed(position: $page['max_position']);
+```
+
+The "For You" feed recommends posts from other channels. Pick interests, rate posts to tune it, and translate posts:
+
+```php
+$forYou = $request->getForYouFeed();                         // items: messages, albums, interest pickers
+$forYou = $request->getForYouFeed(query: 'astronomy', refresh: true);
+
+$interests = $request->getFeedInterests();                   // categories and the ids already chosen
+$request->setFeedInterests(categoryIds: [4, 9]);
+$request->rateFeedPost(peer: '@channel', msgId: 120, interesting: false);
+
+$request->setForYouTranslation(translateTo: 'fa', doNotTranslate: ['en']);
+$translated = $request->translateFeedPosts(posts: [['@channel', 120], ['@other', 7]], toLang: 'fa');
+```
+
+`getFeedSettings()` returns the feed's `feedSettings`, and `hideFeedChannel()` / `getHiddenFeedChannels()` manage the channels hidden from the feed. A channel can also live only in the newsfeed, hidden from the chat list: join it with `joinChat(peer: '@channel', forNews: true)` or move a joined one with `setChannelNewsOnly(channel: '@channel')`. Listen with `Client::onReadFeed()` and `Client::onFeedSettings()`; the rest of the `feed.*` methods are on the [namespaced API](/v4/mtproto-requests#the-namespaced-api).
 
 <a name="widgets"></a>
 ## Widgets
@@ -352,7 +392,7 @@ $request->editSharedWidget(widgetId: $widgetId, publicData: '{"votes":1}', cache
 <a name="widget-queries"></a>
 ### Answering Widget Queries
 
-`Client::onWidgetQuery()` receives every query sent to the bot, whether from a message, an inline message or a copy of a shared widget. Answer with the query id:
+`Client::onWidgetQuery()` receives every query sent to the bot, whether from a message, an inline message, a copy of a shared widget or the bot's [profile widget](#profile-widgets). Answer with the query id:
 
 ```php
 Client::onWidgetQuery(function (ClientRequest $request) {
@@ -411,6 +451,30 @@ $request->answerInlineQuery(queryId: $request->query_id, results: [[
     'send_message' => InputMedia::inlineWidget(html: $html, message: 'Live poll', height: 240),
 ]]);
 ```
+
+<a name="profile-widgets"></a>
+### Profile Widgets
+
+A bot can show a widget in place of its profile. Its HTML is set through BotFather; the bot updates the widget's data, either for everyone or for a single user:
+
+```php
+$request->editProfileWidget(publicData: '{"online":42}', cacheTime: 60);
+$request->editProfileWidgetChatData(user: $request->user_id, chatData: '{"level":3}');
+```
+
+Queries from the profile widget arrive in `Client::onWidgetQuery()` as `updateBotProfileWidgetQuery`, with no chat and no `widget_id`, and are answered with `answerWidgetQuery()` like any other query.
+
+From a user session, read a bot's profile widget from its full user info and talk to it. Queries only work after the user has started the bot:
+
+```php
+$full = $request->getFullChat(peer: '@shop_bot');            // users.userFull
+$html = $request->widgetHtml($full);                          // also accepts the botProfileWidget itself
+
+$answer = $request->queryProfileWidget(bot: '@shop_bot', data: '{"action":"refresh"}');
+$public = $request->getProfileWidgetPublicData(bot: '@shop_bot', hash: $lastHash);
+```
+
+`Client::onBotProfileWidget()` fires when a bot's profile widget changes, and `Client::onWidgetData()` also reports new per-user data of a profile widget.
 
 <a name="share-themes"></a>
 ## Share Themes

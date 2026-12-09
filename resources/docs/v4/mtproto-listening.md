@@ -134,7 +134,7 @@ Client::onCallbackQuery($action);                    // All callback queries
 Client::onCallbackQueryData($pattern, $action);      // Matching a data pattern
 Client::onInlineQuery($action);
 Client::onChosenInlineResult($action);
-Client::onWidgetQuery($action);                     // Queries from the bot's widgets
+Client::onWidgetQuery($action);                     // Queries from the bot's message and profile widgets
 Client::onPreCheckoutQuery($action);
 Client::onShippingQuery($action);
 ```
@@ -189,6 +189,10 @@ Client::onWalletTransaction($action);        // A wallet transfer was sent
 Client::onTonConnectSession($action);        // A dapp connected over TON Connect
 Client::onTonConnectDisconnect($action);     // TON Connect sessions about to close
 Client::onWidgetData($action);               // A widget's data changed
+Client::onBotProfileWidget($action);         // A bot's profile widget changed
+Client::onReadFeed($action);                 // Newsfeed read position changed
+Client::onFeedSettings($action);             // Newsfeed settings changed
+Client::onSimBindState($action);             // The account's SIM binding changed
 Client::onEncryptedMessage($action);         // Secret-chat messages
 Client::onEncryption($action);               // Secret-chat state
 Client::onBusinessMessage($action);          // Telegram Business messages
