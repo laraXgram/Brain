@@ -82,6 +82,7 @@ Client::onMessage($action);                 // All new messages
 Client::onEditedMessage($action);           // Edited messages
 Client::onSentMessage($action);             // Own sent-message confirmations
 Client::onDeletedMessages($action);         // Deleted messages
+Client::onDeletedMessagesUpTo($action);     // Everything up to max_id was deleted in a chat or topic
 Client::onPinnedMessages($action);          // Pinned-message events
 Client::onScheduledMessage($action);        // New scheduled messages
 Client::onMessageViews($action);            // Channel view-count changes
@@ -193,6 +194,7 @@ Client::onBotProfileWidget($action);         // A bot's profile widget changed
 Client::onReadFeed($action);                 // Newsfeed read position changed
 Client::onFeedSettings($action);             // Newsfeed settings changed
 Client::onSimBindState($action);             // The account's SIM binding changed
+Client::onAgentSettings($action);            // Connected AI providers, model or effort changed
 Client::onEncryptedMessage($action);         // Secret-chat messages
 Client::onEncryption($action);               // Secret-chat state
 Client::onBusinessMessage($action);          // Telegram Business messages

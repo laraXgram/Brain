@@ -141,7 +141,7 @@ Route the obfuscated stream through an MTProxy server instead of a direct data-c
     'preset' => env('CLIENT_DEVICE_PRESET', 'tdesktop'),
     // 'device_model'   => 'My Device',
     // 'system_version' => 'Windows 10',
-    // 'app_version'    => '5.7.3 x64',
+    // 'app_version'    => '7.6 x64',
     // 'lang_code'      => 'en',
 ],
 ```
@@ -253,7 +253,7 @@ The [log channel](/v4/logging) used for MTProto output. Because handlers run ins
 'layer' => env('CLIENT_LAYER'),
 ```
 
-The Telegram API layer version. Leave it `null` (recommended) to use the layer the generated classes were compiled from, which is the `// LAYER N` marker of the schema (currently layer 237). Only set it together with a schema compiled for that layer: the server would otherwise send constructors the deserializer cannot parse.
+The Telegram API layer version. Leave it `null` (recommended) to use the layer the generated classes were compiled from, which is the `// LAYER N` marker of the schema (currently layer 239). Only set it together with a schema compiled for that layer: the server would otherwise send constructors the deserializer cannot parse.
 
 <a name="running-in-production"></a>
 ## Running in Production

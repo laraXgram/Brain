@@ -163,6 +163,7 @@ $request->setChatDescription(peer: '@group', about: 'A fresh description.');
 $request->setChatPhoto(peer: '@group', path: '/path/to/photo.jpg');
 $request->deleteChatPhoto(peer: '@group');
 $request->blockUser(peer: '@spammer');
+$request->blockUser(peer: '@spammer', until: time() + 86400);  // Only for a day
 $request->unblockUser(peer: '@spammer');
 
 // What members may NOT do by default (the same names as restrictChatMember)

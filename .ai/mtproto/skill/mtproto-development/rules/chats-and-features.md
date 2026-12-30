@@ -38,7 +38,7 @@ $request->setChatDescription(peer: '@group', about: 'A fresh description.');
 $request->setChatPhoto(peer: '@group', path: storage_path('app/group.jpg'));
 ```
 
-Also available: `addChatMembers`, `joinChat` (`forNews: true` joins a channel shown only in the newsfeed), `leaveChat`, `deleteChat`, `blockUser` / `unblockUser`, `setChatPermissions(peer:, restrictions: [...])` (default member restrictions, same names as `restrictChatMember`), `setSlowMode(peer:, seconds:)`, `setChatProtectedContent(peer:)`, `transferChatOwnership(peer:, user:, password:)` (2FA password), `archiveChats` / `unarchiveChats`, `muteChat(peer:, until:)` / `unmuteChat`, and `getMessageLink(peer:, msgId:)` for supergroups and channels.
+Also available: `addChatMembers`, `joinChat` (`forNews: true` joins a channel shown only in the newsfeed), `leaveChat`, `deleteChat`, `blockUser(peer:, until: null)` / `unblockUser`, `setChatPermissions(peer:, restrictions: [...])` (default member restrictions, same names as `restrictChatMember`), `setSlowMode(peer:, seconds:)`, `setChatProtectedContent(peer:)`, `transferChatOwnership(peer:, user:, password:)` (2FA password), `archiveChats` / `unarchiveChats`, `muteChat(peer:, until:)` / `unmuteChat`, and `getMessageLink(peer:, msgId:)` for supergroups and channels.
 
 ## Invite Links, Pins and Forum Topics
 
@@ -142,6 +142,13 @@ $public = $request->getWidgetPublicData(peer: $chatId, msgId: 120);     // wait 
 - Bot profile widgets: the bot updates data with `editProfileWidget(publicData:, cacheTime:)` and `editProfileWidgetChatData(user:, chatData:)`; its queries arrive in `Client::onWidgetQuery` as `updateBotProfileWidgetQuery` (no chat, no `widget_id`) and are answered with `answerWidgetQuery`. User sessions: `widgetHtml($fullUser)` reads it from `getFullChat(peer: '@bot')`, `queryProfileWidget(bot:, data:)` (only after starting the bot), `getProfileWidgetPublicData(bot:, hash:)`. Listen with `Client::onBotProfileWidget`; `Client::onWidgetData` also reports per-user profile widget data.
 - TON staking: `getWalletStaking()` (apr, staked, available, pending_ton in nanotons), `stakeTon(amount: null)` / `unstakeTon(amount: null)` (null = everything). They return a `walletStakingPrepared` transaction for the user to sign; never sign or send it without explicit user intent.
 - `reportNotSpam(peer:)` clears a chat's spam mark (`dialog.spam`, `peerSettings.spam`). Other listeners: `Client::onReadFeed`, `Client::onFeedSettings`, `Client::onSimBindState`. The `account.*SimBind*` methods bind the account to a phone SIM; never call them.
+
+## AI Providers, Collectible Usernames and Transcriptions (layers 238-239)
+
+- AI providers (user sessions, `AGENT_NOT_AVAILABLE` without access): `getAgentProviders()`, `getAgentSettings()`, `iterateAgentModels(provider:, query:, limit:)`, `connectAgentProvider(provider:, key:)`, `disconnectAgentProvider(provider:)`, `setAgentProvider`, `setAgentModel`, `setAgentEffort('fast'|'medium'|'expert'|'ultra')`; listen with `Client::onAgentSettings`. The API key is handed to Telegram: only connect one on explicit user request, and read it from config.
+- `getCollectibleInfo('@name' | '+888...')`; `assignCollectibleUsername(username:, peer: null)` may return a transaction (`nft_address`, `payload`, `amount`) to sign: never sign or send it without explicit user intent. `iterateUnlistedStarGifts(giftIds:, limit:, params: ['offerable' => true])` finds collectibles that aren't for sale.
+- `sendTranscribedMedia(peer:, media:, words: [['Hello', 0], ['everyone', 640]])` sends voice or video with its transcription and times in ms (or a plain string). Incoming: `message->transcribed`, `message->transcription_timestamps`, `$request->timestamps` in `Client::onTranscribedAudio`.
+- `setBotDescriptionMedia(media:, bot: null)` sets the photo, video or GIF of a bot's description. `Client::onDeletedMessagesUpTo` reports that everything up to `max_id` in `peer` (or topic `top_msg_id`) was deleted; it carries no message ids. `getWalletStaking()` also returns `daily_profit`, `monthly_profit`, `earned_total`.
 
 ## Bot Controls and Business Messages
 

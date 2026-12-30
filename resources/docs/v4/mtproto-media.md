@@ -214,6 +214,23 @@ $result['pending'] ?? false; // true while the text is still partial
 
 While the result is `pending`, the final text arrives through `Client::onTranscribedAudioFile()` with the same `transcription_id`. To list the languages Telegram can recognize, call `$request->getTranscriptionLangs()`.
 
+If you already know what is said in a voice or video message, send it with its transcription. Give the time in milliseconds at which each part is spoken and Telegram apps can follow the text during playback:
+
+```php
+use LaraGram\MTProto\Foundation\InputMedia;
+
+$media = InputMedia::uploadedDocument(
+    $request->uploadFile('/audio/note.ogg'),
+    'audio/ogg',
+    [InputMedia::attrAudio(duration: 3, voice: true)],
+);
+
+$request->sendTranscribedMedia($request->chatId(), $media, [['Hello', 0], ['everyone', 640]]);
+$request->sendTranscribedMedia($request->chatId(), $media, 'Hello everyone'); // Without times
+```
+
+Received messages carry the same in `$request->message->transcribed` and `transcription_timestamps`.
+
 <a name="stories"></a>
 ## Stories
 

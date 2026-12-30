@@ -6,6 +6,7 @@
     - [Multi-Account Sessions](#multi-account-sessions)
 - [Logging In](#logging-in)
     - [User Login (Phone)](#user-login-phone)
+    - [Login Codes](#login-codes)
     - [Two-Factor Authentication](#two-factor-authentication)
     - [Signing Up](#signing-up)
     - [Bot Login](#bot-login)
@@ -74,7 +75,7 @@ Running `client:auth` with no options starts an interactive flow and asks which 
 <a name="user-login-phone"></a>
 ### User Login (Phone)
 
-The default flow logs in as a user account. You are prompted for your phone number (in international format), Telegram sends a login code to your other devices, and you enter it:
+The default flow logs in as a user account. You are prompted for your phone number (in international format), Telegram sends a login code, and you enter it:
 
 ```shell
 php laragram client:auth --session=default
@@ -83,12 +84,46 @@ php laragram client:auth --session=default
 ```
  Session name: default
  How do you want to log in? account
- Phone number: +12025550123
- Enter the code you received: 12345
- ✓ Logged in as John Doe
+ Enter your phone number: +12025550123
+ The code was sent to your other Telegram devices, in the chat "Telegram".
+ Enter the verification code you received: 12345
+ ✓ Login successful!
 ```
 
 The session is now authenticated and saved. You will not be asked again unless you [log out](#logging-out) or delete the session.
+
+<a name="login-codes"></a>
+### Login Codes
+
+Telegram decides how a login code is delivered, and `client:auth` tells you where to look for it: your other Telegram devices, your login email, an SMS (digits, a word or a phrase), a phone call, or [Fragment](https://fragment.com) for anonymous numbers. When Telegram offers another way, leave the code empty to get it that way instead.
+
+- **Login email:** Telegram may ask you to set an email address that receives your login codes before it sends one. Enter the address, then the code from the email, and the login continues. If you lost access to your login email, leave the code empty to stop using it; with a 2FA password this may take some days.
+- **Official apps only:** some SMS codes are only sent to Telegram's official mobile apps, or after a purchase in them. Log in there first, then use a [QR code](#qr-code-login) here.
+
+To build your own login flow, use the `Authorization` class. After each step, `getState()` tells what Telegram waits for:
+
+```php
+use LaraGram\MTProto\Auth\Authorization;
+
+$manager = app('mtproto.manager');
+$manager->connect('support');
+$auth = $manager->authorization('support');
+
+$auth->sendCode('+12025550123');
+
+match ($auth->getState()) {
+    Authorization::STATE_WAITING_CODE => $auth->codeInfo(),         // type, length, hint, next, timeout
+    Authorization::STATE_WAITING_EMAIL => $auth->sendLoginEmail('me@example.com'), // then verifyLoginEmail($code)
+    Authorization::STATE_WAITING_PAYMENT => null,                    // only possible in the official apps
+    Authorization::STATE_AUTHORIZED => null,
+};
+
+$auth->signIn($code);          // digits, a word, a phrase, or the code from the email
+$auth->resendCode();           // send it the next way
+$auth->resetLoginEmail();      // no access to the login email
+```
+
+`signIn()` throws `SESSION_PASSWORD_NEEDED` when the account has a 2FA password; continue with `checkPassword()`. Once logged in, `sendLoginEmail()` and `verifyLoginEmail()` change the login email.
 
 <a name="two-factor-authentication"></a>
 ### Two-Factor Authentication
@@ -98,7 +133,7 @@ If the account has a Two-Factor Authentication (cloud) password enabled, the flo
 <a name="signing-up"></a>
 ### Signing Up
 
-If the phone number is not yet registered on Telegram, `client:auth` offers to create a new account, prompting for a first name (and optional last name) to complete sign-up.
+If the phone number is not yet registered on Telegram, `client:auth` offers to create a new account, showing the terms of service and prompting for a first name (and optional last name) to complete sign-up. Telegram may want to check the phone's SIM card for a new account, which only its official mobile apps can do; create the account there in that case.
 
 <a name="bot-login"></a>
 ### Bot Login

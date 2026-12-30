@@ -28,11 +28,13 @@ These are interactive and act on real accounts. Tell the user which command to r
 
 | Command | Purpose |
 | --- | --- |
-| `php laragram client:auth [--session=] [--bot=TOKEN] [--qr]` | Log in by phone (code and 2FA prompts), as a bot, or by QR code |
+| `php laragram client:auth [--session=] [--bot=TOKEN] [--qr]` | Log in by phone (code, login email and 2FA prompts), as a bot, or by QR code |
 | `php laragram session:list` | List sessions, data center, auth key presence, encryption |
 | `php laragram session:import <source> --from=pyrogram\|telethon\|madeline --session=` | Import an existing session (`--dry-run` to inspect) |
 | `php laragram session:encrypt [--session=] [--key=] [--prune]` / `session:decrypt` | Encrypt session files at rest; keep the key out of the repository |
 | `Client::session('support')->logOut()` | Invalidate the auth key on Telegram's side |
+
+For a custom login flow, use `LaraGram\MTProto\Auth\Authorization` (`app('mtproto.manager')->authorization($session)` after `connect($session)`) and branch on `getState()` after each step instead of assuming an SMS code: `sendCode($phone)`, `codeInfo()` (type, length, hint, next, timeout), `signIn($code)` (also for email codes and SMS words), `resendCode()`, `sendLoginEmail($email)` + `verifyLoginEmail($code)` in the state `waiting_email`, `resetLoginEmail()`, `checkPassword($password)` after `SESSION_PASSWORD_NEEDED`, and `signUp()`. `waiting_payment` and SMS of type `firebase` only work in the official apps: suggest the QR login. Never log codes or passwords.
 
 ## Ban-Safety Configuration
 
@@ -44,7 +46,7 @@ These are interactive and act on real accounts. Tell the user which command to r
 | `rate_limit` | Keep enabled (`global` and `per_peer` token buckets). |
 | `pacing` | Enable for long-lived userbots to add human-like random delays. |
 | `pool.max_connections` | Keep small; many sockets are a signal. |
-| `layer` | Leave null: the client uses the compiled schema's layer (237). Never set it by hand. |
+| `layer` | Leave null: the client uses the compiled schema's layer (239). Never set it by hand. |
 
 ## Stores
 

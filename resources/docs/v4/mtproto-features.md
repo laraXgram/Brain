@@ -9,6 +9,7 @@
 - [Stars & Gifts](#stars-gifts)
 - [Ephemeral Messages](#ephemeral-messages)
 - [AI Compose & Transcription](#ai-compose)
+    - [AI Providers](#ai-providers)
 - [Bot Controls](#bot-controls)
 - [Using Other Bots](#using-other-bots)
 - [Wallet & TON Connect](#wallet-ton-connect)
@@ -181,6 +182,14 @@ $request->answerStarGiftOnchainOffer(offerMsgId: 321, accept: false);
 $request->cancelStarGiftOnchainOffer(offerMsgId: 321);
 ```
 
+To find collectibles that are not for sale, for example to make an offer, iterate over them by gift id:
+
+```php
+foreach ($request->iterateUnlistedStarGifts(giftIds: [$giftId], limit: 50, params: ['offerable' => true]) as $gift) {
+    // starGiftUnique
+}
+```
+
 Stars (or, with `ton: true`, TON) revenue of a bot or channel may be withdrawn straight to the connected wallet. Leave `amount` out to withdraw everything:
 
 ```php
@@ -227,6 +236,32 @@ $request->setAiComposeStyle(peer: '@friend'); // Clear the style...
 $models = $request->getTranscriptionModels(); // On-device speech recognition models
 ```
 
+<a name="ai-providers"></a>
+### AI Providers
+
+A user account can connect AI providers to Telegram with its own API key and choose the model Telegram's AI features use. Accounts without access to this get an `AGENT_NOT_AVAILABLE` error:
+
+```php
+$providers = $request->getAgentProviders();                  // id, title, vendor, key_url
+$settings  = $request->getAgentSettings();                   // keys, active_provider, model, effort
+
+$request->connectAgentProvider(provider: 'provider-id', key: config('services.ai.key'));
+
+foreach ($request->iterateAgentModels('provider-id', limit: 20) as $model) {
+    // $model['id'], $model['name'], $model['effort_supported'] ?? false
+}
+
+$request->setAgentModel('model-id');
+$request->setAgentEffort('expert');                          // fast, medium, expert or ultra
+$request->setAgentProvider('other-provider');                // Switch to another connected one
+$request->disconnectAgentProvider('provider-id');
+```
+
+`Client::onAgentSettings()` fires when these settings change on any device.
+
+> [!WARNING]
+> The API key is sent to and stored by Telegram. Use a key made for this purpose, with a spending limit.
+
 <a name="bot-controls"></a>
 ## Bot Controls
 
@@ -242,6 +277,7 @@ $request->setBotCommands(
 
 $request->setBotMenuButton(user: '@user', button: 'commands');
 $request->setBotInfo(params: ['name' => 'My Bot', 'about' => 'Built with LaraGram']);
+$request->setBotDescriptionMedia('/images/welcome.jpg');      // Photo, video or GIF shown with the description
 $request->setDefaultAdminRights(rights: ['delete_messages' => true]);
 
 // Additional (collectible) usernames of a bot you own
@@ -314,13 +350,23 @@ $balance = $request->toncenter('getAddressBalance', query: ['address' => $wallet
 The wallet can stake TON. `stakeTon()` and `unstakeTon()` do not move funds themselves: they return a `walletStakingPrepared` transaction (`destination`, `value`, `body`) that the user signs and sends from their wallet. Leave `amount` out to stake the whole balance or withdraw everything; withdrawn funds arrive after the current staking round closes:
 
 ```php
-$staking = $request->getWalletStaking(); // apr (0.114 = 11.4% a year), staked, available, pending_ton, round_closes_at
+$staking = $request->getWalletStaking(); // apr (0.114 = 11.4% a year), staked, available, pending_ton, round_closes_at,
+                                         // daily_profit, monthly_profit, earned_total
 
 $deposit    = $request->stakeTon(amount: 10_000_000_000);
 $withdrawal = $request->unstakeTon();
 ```
 
 Listen for wallet changes with `Client::onWalletState()`, `onWalletTransaction()`, `onTonConnectSession()` and `onTonConnectDisconnect()`. Every other `wallet.*` method (backups, secret phrase export, TON Connect requests) is on the [namespaced API](/v4/mtproto-requests#the-namespaced-api), for example `$request->wallet->getGaslessInfo()`.
+
+Collectible usernames and phone numbers can be looked up, and a username held by the wallet can be assigned to a chat, channel or bot. When this needs a blockchain transaction, `assignCollectibleUsername()` returns it (`nft_address`, `payload`, `amount`) for the user to sign and send:
+
+```php
+$info = $request->getCollectibleInfo('@name');               // or a phone number: '+888 0123 4567'
+
+$result = $request->assignCollectibleUsername(username: 'name', peer: '@my_channel');
+$result = $request->assignCollectibleUsername(username: 'name'); // Assign it to nothing
+```
 
 <a name="newsfeed"></a>
 ## Newsfeed
